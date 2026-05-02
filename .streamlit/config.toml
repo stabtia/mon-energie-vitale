@@ -1,0 +1,9 @@
+[server]
+# Accessible depuis tous les appareils du réseau local (iPhone, Android…)
+address = "0.0.0.0"
+port = 8501
+
+[browser]
+# Désactive l'ouverture automatique du navigateur au lancement
+serverAddress = "0.0.0.0"
+gatherUsageStats = false

@@ -13,8 +13,8 @@ env/
 # Données générées
 contacts_cartes_visite.xlsx
 
-# Streamlit
-.streamlit/
+# Streamlit — ignorer uniquement les fichiers de secrets, pas la config
+.streamlit/secrets.toml
 
 # OS
 .DS_Store

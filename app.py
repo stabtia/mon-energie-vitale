@@ -1,8 +1,10 @@
 """
 Carte de Visite OCR — Application Streamlit locale.
 
+Compatible desktop et mobile (iPhone / Android).
+
 Flux :
-  1. L'utilisateur importe une image (JPG/PNG) ou un PDF.
+  1. Capturer avec la caméra ou importer un fichier (JPG/PNG/PDF).
   2. L'OCR extrait le texte brut.
   3. Des heuristiques détectent les champs (nom, email, téléphone…).
   4. L'utilisateur valide / corrige dans un formulaire.
@@ -31,34 +33,35 @@ from ocr_engine import extract_text_from_image
 st.set_page_config(
     page_title="Carte de Visite OCR",
     page_icon="📇",
-    layout="wide",
-    initial_sidebar_state="expanded",
+    layout="centered",          # centré = meilleur rendu mobile ET desktop
+    initial_sidebar_state="collapsed",  # fermé par défaut sur mobile
 )
 
 # ---------------------------------------------------------------------------
-# CSS minimal pour un rendu professionnel
+# CSS — responsive, lisible sur petit écran
 # ---------------------------------------------------------------------------
 
 st.markdown(
     """
     <style>
+    /* Titre principal */
     .main-title {
-        font-size: 2rem;
+        font-size: 1.6rem;
         font-weight: 700;
         color: #2E4057;
         margin-bottom: 0.2rem;
     }
     .sub-title {
         color: #6b7280;
-        font-size: 0.95rem;
-        margin-bottom: 1.5rem;
+        font-size: 0.9rem;
+        margin-bottom: 1rem;
     }
     .section-label {
-        font-size: 1.05rem;
+        font-size: 1rem;
         font-weight: 600;
         color: #2E4057;
-        margin-top: 1rem;
-        margin-bottom: 0.4rem;
+        margin-top: 0.8rem;
+        margin-bottom: 0.3rem;
     }
     .badge-local {
         background: #d1fae5;
@@ -68,6 +71,17 @@ st.markdown(
         font-size: 0.78rem;
         font-weight: 600;
     }
+    /* Boutons plus grands sur mobile */
+    .stButton > button, .stFormSubmitButton > button {
+        width: 100%;
+        padding: 0.6rem 1rem;
+        font-size: 1rem;
+    }
+    /* Champs de formulaire confortables au toucher */
+    .stTextInput input {
+        font-size: 1rem;
+        padding: 0.5rem;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -75,7 +89,7 @@ st.markdown(
 
 
 # ---------------------------------------------------------------------------
-# Fonctions utilitaires (définies avant tout widget pour éviter NameError)
+# Fonctions utilitaires
 # ---------------------------------------------------------------------------
 
 def _do_save(contact: dict, path: str) -> None:
@@ -87,7 +101,6 @@ def _do_save(contact: dict, path: str) -> None:
             f"*{contact.get('prenom', '')} {contact.get('nom', '')}* "
             f"— {contact.get('societe', '')}",
         )
-        # Effacer l'état de doublon en attente puis rafraîchir
         st.session_state.pop("pending_contact", None)
         st.session_state.pop("force_save", None)
         st.rerun()
@@ -95,8 +108,17 @@ def _do_save(contact: dict, path: str) -> None:
         st.error(f"Erreur lors de l'enregistrement : {e}")
 
 
+def _load_image_from_pdf(file_bytes: bytes) -> Image.Image:
+    """Convertit la première page d'un PDF en image PIL."""
+    from pdf2image import convert_from_bytes
+    pages = convert_from_bytes(file_bytes, dpi=200)
+    if len(pages) > 1:
+        st.caption(f"PDF multi-pages — seule la première page est traitée ({len(pages)} pages).")
+    return pages[0]
+
+
 # ---------------------------------------------------------------------------
-# Barre latérale — paramètres
+# Barre latérale — paramètres (accessible via le menu ☰ sur mobile)
 # ---------------------------------------------------------------------------
 
 with st.sidebar:
@@ -106,170 +128,139 @@ with st.sidebar:
         "Moteur OCR",
         ["Tesseract", "PaddleOCR"],
         help=(
-            "Tesseract : léger, nécessite l'installation du binaire système.\n"
-            "PaddleOCR : plus précis, télécharge ~500 Mo de modèles au premier lancement."
+            "Tesseract : léger, nécessite le binaire système.\n"
+            "PaddleOCR : plus précis, ~500 Mo de modèles au premier lancement."
         ),
     )
 
     ocr_lang = st.selectbox(
-        "Langue principale",
+        "Langue",
         ["fra+eng", "fra", "eng"],
-        help="Langue(s) Tesseract. Ignoré par PaddleOCR (détection automatique).",
+        help="Langue(s) Tesseract. Ignoré par PaddleOCR.",
     )
 
     excel_path = st.text_input(
-        "Fichier Excel de sortie",
+        "Fichier Excel",
         value="contacts_cartes_visite.xlsx",
-        help="Chemin relatif ou absolu du fichier de contacts.",
     )
 
     st.markdown("---")
     st.markdown(
-        '<span class="badge-local">🔒 100 % local</span> Aucune donnée envoyée sur internet.',
+        '<span class="badge-local">🔒 100 % local</span>',
         unsafe_allow_html=True,
     )
+    st.caption("Aucune donnée envoyée sur internet.")
     st.markdown("---")
 
-    # Bouton de téléchargement si le fichier existe déjà
     if os.path.exists(excel_path):
         with open(excel_path, "rb") as fh:
             st.download_button(
-                label="⬇️ Télécharger le fichier Excel",
+                label="⬇️ Télécharger Excel",
                 data=fh,
                 file_name=os.path.basename(excel_path),
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
 
 # ---------------------------------------------------------------------------
-# En-tête principal
+# En-tête
 # ---------------------------------------------------------------------------
 
+st.markdown('<div class="main-title">📇 Carte de Visite OCR</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="main-title">📇 Carte de Visite — Extracteur de Contacts</div>',
-    unsafe_allow_html=True,
-)
-st.markdown(
-    '<div class="sub-title">Importez une photo de carte de visite pour extraire et enregistrer les informations automatiquement.</div>',
+    '<div class="sub-title">Photographiez ou importez une carte de visite pour enregistrer le contact automatiquement.</div>',
     unsafe_allow_html=True,
 )
 
 # ---------------------------------------------------------------------------
-# Étape 1 — Import de fichier
+# Étape 1 — Source de l'image : Caméra ou Fichier
 # ---------------------------------------------------------------------------
 
-uploaded_file = st.file_uploader(
-    "Importer une carte de visite",
-    type=["jpg", "jpeg", "png", "pdf"],
-    help="Formats acceptés : JPG, PNG, PDF (première page utilisée pour les PDF).",
-)
+tab_camera, tab_file = st.tabs(["📷 Caméra", "📁 Fichier"])
 
-if uploaded_file is not None:
+image: Image.Image | None = None
+source_name = ""
 
-    # ---- Chargement de l'image ------------------------------------------
-    image: Image.Image | None = None
+with tab_camera:
+    st.caption("Pointez l'appareil photo vers la carte de visite, puis prenez la photo.")
+    camera_photo = st.camera_input("Prendre une photo", label_visibility="collapsed")
+    if camera_photo is not None:
+        image = Image.open(camera_photo)
+        source_name = "photo_camera.jpg"
 
-    if uploaded_file.type == "application/pdf":
-        try:
-            from pdf2image import convert_from_bytes
-
-            with st.spinner("Conversion du PDF en image…"):
-                pages = convert_from_bytes(uploaded_file.read(), dpi=200)
-            image = pages[0]
-            if len(pages) > 1:
-                st.caption(
-                    f"PDF multi-pages — seule la première page est traitée "
-                    f"({len(pages)} page(s) au total)."
-                )
-        except ImportError:
-            st.error(
-                "**pdf2image** n'est pas installé.\n\n"
-                "Lancez : `pip install pdf2image`  \n"
-                "Puis installez **poppler** (voir INSTALL.md)."
-            )
-            st.stop()
-        except Exception as exc:
-            st.error(f"Erreur lors de la conversion du PDF : {exc}")
-            st.stop()
-    else:
-        try:
-            image = Image.open(uploaded_file)
-        except Exception as exc:
-            st.error(f"Impossible d'ouvrir l'image : {exc}")
-            st.stop()
-
-    # ---- Étape 2 — Affichage image + texte OCR --------------------------
-    col_img, col_ocr = st.columns([1, 1], gap="large")
-
-    with col_img:
-        st.markdown('<div class="section-label">🖼️ Image importée</div>', unsafe_allow_html=True)
-        st.image(image, caption=uploaded_file.name, use_container_width=True)
-
-    with col_ocr:
-        st.markdown('<div class="section-label">📝 Texte extrait (OCR)</div>', unsafe_allow_html=True)
-
-        with st.spinner(f"Extraction OCR en cours avec {ocr_engine}…"):
+with tab_file:
+    st.caption("Importez un fichier JPG, PNG ou PDF depuis votre appareil.")
+    uploaded_file = st.file_uploader(
+        "Choisir un fichier",
+        type=["jpg", "jpeg", "png", "pdf"],
+        label_visibility="collapsed",
+    )
+    if uploaded_file is not None and image is None:
+        if uploaded_file.type == "application/pdf":
             try:
-                raw_text = extract_text_from_image(image, engine=ocr_engine, lang=ocr_lang)
-            except (ImportError, RuntimeError) as exc:
-                st.error(str(exc))
+                with st.spinner("Conversion du PDF…"):
+                    image = _load_image_from_pdf(uploaded_file.read())
+            except ImportError:
+                st.error("Installez **pdf2image** et **poppler** pour lire les PDF (voir INSTALL.md).")
                 st.stop()
-
-        if raw_text.strip():
-            st.text_area(
-                "Texte brut",
-                value=raw_text,
-                height=280,
-                disabled=True,
-                label_visibility="collapsed",
-            )
+            except Exception as exc:
+                st.error(f"Erreur PDF : {exc}")
+                st.stop()
         else:
-            st.warning(
-                "Aucun texte détecté.\n\n"
-                "Vérifiez que :\n"
-                "- L'image est nette et bien éclairée.\n"
-                "- Le moteur OCR et la langue sont correctement configurés (voir sidebar)."
-            )
+            image = Image.open(uploaded_file)
+        source_name = uploaded_file.name
+
+# ---------------------------------------------------------------------------
+# Étape 2 — Affichage de l'image
+# ---------------------------------------------------------------------------
+
+if image is not None:
+
+    st.markdown('<div class="section-label">🖼️ Image</div>', unsafe_allow_html=True)
+    st.image(image, caption=source_name, use_container_width=True)
+
+    # ---- Étape 3 — OCR --------------------------------------------------
+    st.markdown('<div class="section-label">📝 Texte extrait</div>', unsafe_allow_html=True)
+
+    with st.spinner(f"OCR en cours ({ocr_engine})…"):
+        try:
+            raw_text = extract_text_from_image(image, engine=ocr_engine, lang=ocr_lang)
+        except (ImportError, RuntimeError) as exc:
+            st.error(str(exc))
+            st.stop()
+
+    if raw_text.strip():
+        with st.expander("Voir le texte brut OCR", expanded=False):
+            st.text(raw_text)
+    else:
+        st.warning(
+            "Aucun texte détecté. Vérifiez la netteté de l'image et la langue sélectionnée (menu ⚙️)."
+        )
 
     st.divider()
 
-    # ---- Étape 3 & 4 — Extraction des champs + formulaire de validation -
-    st.markdown(
-        '<div class="section-label">✏️ Validation et correction des informations</div>',
-        unsafe_allow_html=True,
-    )
-    st.caption("Les champs ont été pré-remplis automatiquement. Corrigez-les si nécessaire avant d'enregistrer.")
+    # ---- Étape 4 — Formulaire de validation -----------------------------
+    st.markdown('<div class="section-label">✏️ Vérification des informations</div>', unsafe_allow_html=True)
+    st.caption("Corrigez les champs si nécessaire avant d'enregistrer.")
 
     detected = extract_fields(raw_text)
 
     with st.form("contact_form", clear_on_submit=False):
-        col_a, col_b = st.columns(2, gap="large")
 
-        with col_a:
-            prenom   = st.text_input("Prénom",   value=detected.get("prenom", ""))
-            nom      = st.text_input("Nom",       value=detected.get("nom", ""))
-            societe  = st.text_input("Société",   value=detected.get("societe", ""))
-            fonction = st.text_input("Fonction",  value=detected.get("fonction", ""))
-
-        with col_b:
-            telephone = st.text_input("Téléphone", value=detected.get("telephone", ""))
-            email     = st.text_input("Email",     value=detected.get("email", ""))
-            site_web  = st.text_input("Site web",  value=detected.get("site_web", ""))
-            adresse   = st.text_input("Adresse",   value=detected.get("adresse", ""))
-
-        st.markdown("")
+        # Champs en colonne unique pour mobile
+        prenom   = st.text_input("Prénom",    value=detected.get("prenom", ""))
+        nom      = st.text_input("Nom",        value=detected.get("nom", ""))
+        societe  = st.text_input("Société",    value=detected.get("societe", ""))
+        fonction = st.text_input("Fonction",   value=detected.get("fonction", ""))
+        telephone = st.text_input("Téléphone", value=detected.get("telephone", ""))
+        email     = st.text_input("Email",     value=detected.get("email", ""))
+        site_web  = st.text_input("Site web",  value=detected.get("site_web", ""))
+        adresse   = st.text_input("Adresse",   value=detected.get("adresse", ""))
 
         if not detected.get("email") and not detected.get("telephone"):
-            st.caption(
-                "⚠️ Ni l'email ni le téléphone n'ont été détectés — "
-                "la vérification de doublons ne sera pas disponible."
-            )
+            st.caption("⚠️ Ni email ni téléphone détectés — la vérification de doublons ne sera pas disponible.")
 
-        submitted = st.form_submit_button(
-            "💾 Enregistrer le contact",
-            type="primary",
-        )
+        submitted = st.form_submit_button("💾 Enregistrer le contact", type="primary")
 
-        # ---- Traitement à la soumission du formulaire -------------------
         if submitted:
             contact = {
                 "prenom":    prenom.strip(),
@@ -287,8 +278,7 @@ if uploaded_file is not None:
 
             if is_duplicate:
                 st.warning(
-                    f"**Doublon détecté** — Ce contact semble déjà exister :\n\n"
-                    f"📌 {duplicate_info}\n\n"
+                    f"**Doublon détecté** :\n\n📌 {duplicate_info}\n\n"
                     "Cliquez sur **Enregistrer quand même** ci-dessous pour forcer l'ajout."
                 )
                 st.session_state["pending_contact"] = contact
@@ -296,14 +286,12 @@ if uploaded_file is not None:
             else:
                 _do_save(contact, excel_path)
 
-    # Bouton "forcer l'enregistrement" affiché hors formulaire
-    # (les boutons imbriqués dans st.form ne peuvent pas déclencher d'autres actions)
     if st.session_state.get("force_save") and st.session_state.get("pending_contact"):
         if st.button("⚠️ Enregistrer quand même (forcer)", type="secondary"):
             _do_save(st.session_state["pending_contact"], excel_path)
 
 # ---------------------------------------------------------------------------
-# Étape 6 — Tableau des contacts existants
+# Étape 5 — Tableau des contacts
 # ---------------------------------------------------------------------------
 
 st.divider()
@@ -312,15 +300,7 @@ st.markdown('<div class="section-label">📋 Contacts enregistrés</div>', unsaf
 df = load_contacts(excel_path)
 
 if df.empty:
-    st.info("Aucun contact enregistré pour l'instant. Importez une carte de visite pour commencer.")
+    st.info("Aucun contact enregistré. Importez une carte de visite pour commencer.")
 else:
-    st.dataframe(
-        df,
-        use_container_width=True,
-        hide_index=True,
-        height=min(400, 65 + len(df) * 35),
-    )
-    st.caption(
-        f"Total : **{len(df)}** contact(s) enregistré(s) — "
-        f"Fichier : `{os.path.abspath(excel_path)}`"
-    )
+    st.dataframe(df, use_container_width=True, hide_index=True, height=min(400, 65 + len(df) * 35))
+    st.caption(f"Total : **{len(df)}** contact(s) — `{os.path.abspath(excel_path)}`")
