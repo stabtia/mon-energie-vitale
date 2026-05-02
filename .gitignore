@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Données générées
+contacts_cartes_visite.xlsx
+
+# Streamlit
+.streamlit/
+
+# OS
+.DS_Store
+Thumbs.db
