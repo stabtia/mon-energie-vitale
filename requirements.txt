@@ -1,5 +1,5 @@
 # ============================================================
-# Carte de Visite OCR — dépendances Python
+# Dépendances Python (OCR cartes de visite + Détecteur WiFi)
 # ============================================================
 
 # Interface utilisateur
