@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ScanContact">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#2d5a3d">
+  <title>ScanContact – Cartes de visite</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+  /* ─── Variables ──────────────────────────────────────────────────── */
+  :root {
+    --g1:#1e3d2f; --g2:#2d5a3d; --g3:#4a7c59; --g4:#7aaa8a; --g5:#c8ddc0;
+    --b1:#f5f0e8; --b2:#ede5d8; --b3:#d8cfc0;
+    --e1:#8b6914; --e2:#c4956a;
+    --tx:#2c2c2c; --tl:#6b6b6b;
+    --red:#c0392b;
+    --r:14px;
+    --sh:0 2px 16px rgba(0,0,0,.10);
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{height:100%;-webkit-text-size-adjust:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+    background:var(--b1);color:var(--tx);min-height:100vh;
+    -webkit-font-smoothing:antialiased;overscroll-behavior:none;
+  }
+
+  /* ─── Install Banner ────────────────────────────────────────────────── */
+  #ib{
+    background:linear-gradient(135deg,var(--e2),var(--e1));
+    color:#fff;padding:12px 16px;
+    padding-top:calc(12px + env(safe-area-inset-top));
+    display:none;align-items:center;gap:10px;font-size:13px;line-height:1.4;
+  }
+  #ib strong{font-size:14px;display:block}
+  #ib button{margin-left:auto;background:none;border:none;color:#fff;
+    font-size:24px;cursor:pointer;padding:0 4px;line-height:1}
+
+  /* ─── Header ──────────────────────────────────────────────────────── */
+  .hdr{
+    background:var(--g2);color:#fff;
+    padding:14px 20px 12px;
+    padding-top:calc(14px + env(safe-area-inset-top));
+  }
+  .hdr h1{font-size:22px;font-weight:800;letter-spacing:-.5px}
+  .hdr p{font-size:12px;opacity:.75;margin-top:2px}
+
+  /* ─── Tabs ──────────────────────────────────────────────────────────── */
+  .tabs{
+    background:var(--g1);display:flex;
+    position:sticky;top:0;z-index:100;
+  }
+  .tab{
+    flex:1;padding:13px 4px;text-align:center;
+    font-size:12px;font-weight:700;color:rgba(255,255,255,.55);
+    cursor:pointer;border-bottom:3px solid transparent;
+    transition:color .2s,border-color .2s;
+    user-select:none;-webkit-tap-highlight-color:transparent;
+  }
+  .tab.on{color:#fff;border-color:var(--e2)}
+
+  /* ─── Pages ─────────────────────────────────────────────────────────── */
+  .pg{
+    display:none;padding:16px;max-width:540px;margin:0 auto;
+    padding-bottom:calc(32px + env(safe-area-inset-bottom));
+  }
+  .pg.on{display:block}
+
+  /* ─── Cards ─────────────────────────────────────────────────────────── */
+  .card{background:#fff;border-radius:var(--r);padding:16px;
+    margin-bottom:14px;box-shadow:var(--sh)}
+  .ch{font-size:11px;font-weight:800;color:var(--g2);
+    text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px}
+
+  /* ─── Camera box ───────────────────────────────────────────────────── */
+  .cam{
+    width:100%;min-height:175px;background:var(--b1);
+    border:2px dashed var(--g5);border-radius:10px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    overflow:hidden;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    transition:border-color .2s,background .2s;
+  }
+  .cam:active{border-color:var(--g3);background:var(--b2)}
+  .cam img{width:100%;height:auto;display:block}
+  .cam-ph{text-align:center;padding:28px 20px}
+  .cam-ph .ci{font-size:46px;margin-bottom:10px}
+  .cam-ph .ct{font-size:16px;font-weight:700;color:var(--g3)}
+  .cam-ph .cs{font-size:12px;color:var(--tl);margin-top:4px}
+
+  /* ─── Progress ─────────────────────────────────────────────────────────── */
+  .prog{margin-top:14px;display:none}
+  .pl{display:flex;justify-content:space-between;
+    font-size:12px;color:var(--tl);margin-bottom:6px}
+  .pb{height:6px;background:var(--b2);border-radius:3px;overflow:hidden}
+  .pf{height:100%;background:linear-gradient(90deg,var(--g3),var(--g4));
+    border-radius:3px;width:0%;transition:width .3s}
+  .pf.done{background:linear-gradient(90deg,var(--g2),var(--g3))}
+  .pf.err{background:var(--red)}
+
+  /* ─── OCR raw text ───────────────────────────────────────────────────── */
+  .raw{
+    margin-top:12px;padding:10px 12px;background:var(--b1);border-radius:8px;
+    font-size:11px;color:var(--tl);font-family:monospace;
+    max-height:96px;overflow-y:auto;white-space:pre-wrap;
+    word-break:break-all;display:none;line-height:1.5;
+  }
+
+  /* ─── Buttons ─────────────────────────────────────────────────────────── */
+  .btn{
+    display:block;width:100%;padding:15px 16px;border:none;
+    border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;
+    text-align:center;-webkit-tap-highlight-color:transparent;
+    transition:opacity .15s,transform .1s;font-family:inherit;
+  }
+  .btn:active{transform:scale(.97);opacity:.88}
+  .btn:disabled{opacity:.5;pointer-events:none}
+  .green{background:var(--g3);color:#fff}
+  .green:active{background:var(--g2)}
+  .earth{background:var(--e1);color:#fff}
+  .earth:active{background:#6b5010}
+  .grey{background:var(--b2);color:var(--tx)}
+  .grey:active{background:var(--b3)}
+  .red{background:var(--red);color:#fff}
+  .sm{padding:11px 14px;font-size:14px}
+  .brow{display:flex;gap:10px;margin-top:12px}
+  .brow .btn{flex:1}
+  .ico-btn{flex:0!important;padding:15px 16px!important}
+
+  /* ─── Form ───────────────────────────────────────────────────────────── */
+  .fld{margin-bottom:13px}
+  .fl{
+    font-size:11px;font-weight:800;color:var(--g2);
+    text-transform:uppercase;letter-spacing:.5px;
+    margin-bottom:5px;display:flex;align-items:center;gap:6px;
+  }
+  .ab{
+    font-size:9px;background:var(--g5);color:var(--g2);
+    padding:1px 5px;border-radius:4px;font-weight:800;display:none;
+  }
+  .fi,.ta{
+    width:100%;padding:13px 12px;border:1.5px solid var(--b2);
+    border-radius:8px;font-size:16px;color:var(--tx);background:#fff;
+    -webkit-appearance:none;appearance:none;
+    font-family:inherit;transition:border-color .2s;
+  }
+  .fi:focus,.ta:focus{outline:none;border-color:var(--g3)}
+  .fi.ok{border-color:var(--g4);background:#f7fbf8}
+  .ta{resize:none;height:72px}
+  .div{height:1px;background:var(--b2);margin:14px 0}
+
+  /* ─── Contacts ─────────────────────────────────────────────────────────── */
+  .srow{display:flex;gap:10px;margin-bottom:14px}
+  .sbox{flex:1;background:#fff;border-radius:var(--r);
+    padding:14px 10px;text-align:center;box-shadow:var(--sh)}
+  .sn{font-size:26px;font-weight:800;color:var(--g3)}
+  .sl{font-size:11px;color:var(--tl);margin-top:2px}
+
+  .ci2{
+    background:#fff;border-radius:var(--r);padding:14px 16px;
+    margin-bottom:10px;box-shadow:var(--sh);
+    display:flex;gap:12px;align-items:flex-start;
+  }
+  .ci2-m{flex:1;min-width:0;overflow:hidden}
+  .cname{font-size:16px;font-weight:700;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cco{font-size:13px;color:var(--g3);margin-top:2px;font-weight:600;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cfn{font-size:12px;color:var(--e2);margin-top:1px}
+  .cdet{font-size:12px;color:var(--tl);margin-top:3px}
+  .cdate{font-size:11px;color:var(--tl);text-align:right;white-space:nowrap}
+  .cdel{
+    background:none;border:none;font-size:20px;cursor:pointer;
+    padding:2px 0;margin-top:4px;-webkit-tap-highlight-color:transparent;
+  }
+
+  /* ─── Empty ─────────────────────────────────────────────────────────── */
+  .empty{text-align:center;padding:56px 24px;color:var(--tl)}
+  .ei{font-size:52px;margin-bottom:14px}
+  .et{font-size:17px;color:var(--tx);font-weight:700;margin-bottom:6px}
+  .eh{font-size:13px}
+
+  /* ─── Toast ─────────────────────────────────────────────────────────── */
+  #toast{
+    position:fixed;
+    bottom:calc(28px + env(safe-area-inset-bottom));
+    left:50%;
+    transform:translateX(-50%) translateY(130px);
+    background:var(--g1);color:#fff;
+    padding:12px 22px;border-radius:40px;
+    font-size:14px;font-weight:700;
+    box-shadow:0 4px 24px rgba(0,0,0,.25);
+    z-index:999;
+    transition:transform .3s cubic-bezier(.34,1.56,.64,1);
+    max-width:88vw;text-align:center;pointer-events:none;
+    white-space:nowrap;
+  }
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  #toast.ok{background:var(--g2)}
+  #toast.ko{background:var(--red)}
+  </style>
+</head>
+<body>
+
+<!-- ▸ Install Banner (iOS) -->
+<div id="ib">
+  <span style="font-size:22px">📱</span>
+  <div>
+    <strong>Installer sur l'écran d'accueil</strong>
+    Safari → Partager ⬆️ → Sur l'écran d'accueil
+  </div>
+  <button id="ibClose">×</button>
+</div>
+
+<!-- ▸ Header -->
+<div class="hdr">
+  <h1>🌿 ScanContact</h1>
+  <p>Scanner de cartes de visite</p>
+</div>
+
+<!-- ▸ Tabs -->
+<div class="tabs">
+  <div class="tab on" data-tab="scan">📷 Scanner</div>
+  <div class="tab" data-tab="contacts">👥 Contacts</div>
+  <div class="tab" data-tab="export">📊 Export</div>
+</div>
+
+<!-- Hidden inputs -->
+<input id="fileIn" type="file" accept="image/*" capture="environment" style="display:none">
+<input id="importIn" type="file" accept=".json" style="display:none">
+
+<div id="pg-scan" class="pg on">
+
+  <div class="card">
+    <div class="ch">📷 Photo de la carte</div>
+    <div class="cam" id="camBox">
+      <div class="cam-ph" id="camPh">
+        <div class="ci">📸</div>
+        <div class="ct">Prendre une photo</div>
+        <div class="cs">ou importer depuis la galerie</div>
+      </div>
+      <img id="camImg" alt="" style="display:none">
+    </div>
+    <div class="prog" id="prog">
+      <div class="pl">
+        <span id="pTxt">Chargement...</span>
+        <span id="pPct">0%</span>
+      </div>
+      <div class="pb"><div class="pf" id="pFill"></div></div>
+    </div>
+    <div class="raw" id="rawOCR"></div>
+  </div>
+
+  <div id="scanBtns" style="display:none">
+    <div class="brow">
+      <button class="btn green" id="aBtn" onclick="doOCR()">🔍 Analyser le texte</button>
+      <button class="btn grey ico-btn" onclick="clearScan()" title="Supprimer la photo">🗑️</button>
+    </div>
+    <button class="btn grey sm" onclick="triggerCapture()" style="margin-top:10px">
+      🔄 Changer la photo
+    </button>
+  </div>
+
+  <div class="card" id="formCard" style="display:none">
+    <div class="ch">✏️ Informations du contact</div>
+    <div class="fld">
+      <div class="fl">Prénom <span class="ab" id="ab-pr">AUTO</span></div>
+      <input class="fi" id="f-pr" type="text" placeholder="Prénom" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Nom <span class="ab" id="ab-nm">AUTO</span></div>
+      <input class="fi" id="f-nm" type="text" placeholder="Nom de famille" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Société <span class="ab" id="ab-so">AUTO</span></div>
+      <input class="fi" id="f-so" type="text" placeholder="Entreprise" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Fonction <span class="ab" id="ab-fn">AUTO</span></div>
+      <input class="fi" id="f-fn" type="text" placeholder="Poste / Titre" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Téléphone <span class="ab" id="ab-tel">AUTO</span></div>
+      <input class="fi" id="f-tel" type="tel" placeholder="+33 6 00 00 00 00" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Email <span class="ab" id="ab-em">AUTO</span></div>
+      <input class="fi" id="f-em" type="email" placeholder="contact@société.fr" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Site web <span class="ab" id="ab-si">AUTO</span></div>
+      <input class="fi" id="f-si" type="url" placeholder="www.société.fr" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Adresse <span class="ab" id="ab-ad">AUTO</span></div>
+      <input class="fi" id="f-ad" type="text" placeholder="Adresse complète" autocomplete="off">
+    </div>
+    <div class="fld">
+      <div class="fl">Notes</div>
+      <textarea class="ta" id="f-no" placeholder="Notes personnelles..."></textarea>
+    </div>
+    <div class="div"></div>
+    <button class="btn earth" onclick="saveContact()">💾 Sauvegarder le contact</button>
+  </div>
+
+  <div class="card" id="guideCard">
+    <div class="ch">🚀 Comment utiliser</div>
+    <div style="font-size:14px;line-height:1.85;color:var(--tl)">
+      <div><strong style="color:var(--tx)">1️⃣ Photographiez</strong> la carte recto</div>
+      <div><strong style="color:var(--tx)">2️⃣ Analysez</strong> pour extraire automatiquement les infos</div>
+      <div><strong style="color:var(--tx)">3️⃣ Vérifiez</strong> les champs et corrigez si besoin</div>
+      <div><strong style="color:var(--tx)">4️⃣ Sauvegardez</strong> dans votre liste de contacts</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="pg-contacts" class="pg">
+  <div class="srow">
+    <div class="sbox"><div class="sn" id="stTotal">0</div><div class="sl">Total</div></div>
+    <div class="sbox"><div class="sn" id="stToday">0</div><div class="sl">Aujourd'hui</div></div>
+    <div class="sbox"><div class="sn" id="stWeek">0</div><div class="sl">Semaine</div></div>
+  </div>
+  <div id="clist"></div>
+</div>
+
+<div id="pg-export" class="pg">
+  <div class="card">
+    <div class="ch">📊 Export Excel (CSV)</div>
+    <p style="font-size:14px;color:var(--tl);line-height:1.6;margin-bottom:12px">
+      Fichier CSV encodé <strong>UTF-8</strong> avec séparateur <strong>point-virgule</strong>,
+      compatible Excel et Numbers.
+    </p>
+    <p style="font-size:12px;color:var(--tl);margin-bottom:16px">
+      Colonnes&nbsp;: Date · Prénom · Nom · Société · Fonction · Téléphone · Email · Site · Adresse · Notes
+    </p>
+    <button class="btn earth" onclick="exportCSV()">📥 Télécharger le CSV</button>
+  </div>
+  <div class="card">
+    <div class="ch">🔒 Sauvegarde &amp; Restauration</div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn grey" onclick="exportJSON()">💾 Exporter en JSON</button>
+      <button class="btn grey" onclick="document.getElementById('importIn').click()">📂 Importer un JSON</button>
+      <div class="div" style="margin:2px 0"></div>
+      <button class="btn red" onclick="clearAll()">🗑️ Supprimer tous les contacts</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ch">📱 Installer sur iPhone</div>
+    <div style="font-size:14px;color:var(--tl);line-height:1.85">
+      ① Ouvrir dans <strong>Safari</strong><br>
+      ② Appuyer sur <strong>Partager ⬆️</strong><br>
+      ③ Choisir <strong>« Sur l'écran d'accueil »</strong><br>
+      ④ Confirmer → l'app est installée !
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+let contacts  = [];
+let imgData   = null;
+let busy      = false;
+let ocrWorker = null;
+let ocrLogger = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadContacts();
+  bindTabs();
+  bindFileInputs();
+  initInstallBanner();
+  updateStats();
+  setTimeout(warmWorker, 2500);
+});
+
+function bindTabs() {
+  document.querySelectorAll('.tab').forEach(t => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+      document.querySelectorAll('.pg').forEach(x => x.classList.remove('on'));
+      t.classList.add('on');
+      document.getElementById('pg-' + t.dataset.tab).classList.add('on');
+      if (t.dataset.tab === 'contacts') { renderContacts(); updateStats(); }
+    });
+  });
+}
+
+function bindFileInputs() {
+  const fi = document.getElementById('fileIn');
+  fi.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = ev => onImageLoaded(ev.target.result);
+    rd.readAsDataURL(f);
+    fi.value = '';
+  });
+  document.getElementById('camBox').addEventListener('click', triggerCapture);
+  document.getElementById('importIn').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = ev => importJSONData(ev.target.result);
+    rd.readAsText(f);
+    document.getElementById('importIn').value = '';
+  });
+}
+
+function triggerCapture() {
+  document.getElementById('fileIn').click();
+}
+
+function onImageLoaded(dataUrl) {
+  resizeImg(dataUrl, 1800).then(resized => {
+    imgData = resized;
+    const img = document.getElementById('camImg');
+    img.src   = resized;
+    img.style.display = 'block';
+    document.getElementById('camPh').style.display  = 'none';
+    document.getElementById('scanBtns').style.display = 'block';
+    document.getElementById('guideCard').style.display = 'none';
+    document.getElementById('prog').style.display    = 'none';
+    document.getElementById('rawOCR').style.display  = 'none';
+  });
+}
+
+function resizeImg(dataUrl, maxW) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width <= maxW) { resolve(dataUrl); return; }
+      const h = Math.round(img.height * maxW / img.width);
+      const c = document.createElement('canvas');
+      c.width = maxW; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, maxW, h);
+      resolve(c.toDataURL('image/jpeg', 0.88));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+function clearScan() {
+  imgData = null;
+  const img = document.getElementById('camImg');
+  img.src = '';
+  img.style.display = 'none';
+  document.getElementById('camPh').style.display    = 'flex';
+  document.getElementById('scanBtns').style.display  = 'none';
+  document.getElementById('formCard').style.display  = 'none';
+  document.getElementById('guideCard').style.display = 'block';
+  document.getElementById('prog').style.display      = 'none';
+  document.getElementById('rawOCR').style.display    = 'none';
+  clearForm();
+}
+
+async function warmWorker() {
+  try {
+    if (!ocrWorker) {
+      ocrWorker = await Tesseract.createWorker(['fra', 'eng'], 1, {
+        logger: m => { if (ocrLogger) ocrLogger(m); }
+      });
+    }
+  } catch (_) {}
+}
+
+async function doOCR() {
+  if (!imgData || busy) return;
+  busy = true;
+  const btn = document.getElementById('aBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyse en cours...';
+  setProg('Initialisation du moteur OCR...', 0);
+  showEl('prog');
+  try {
+    if (!ocrWorker) {
+      setProg('Chargement de Tesseract.js...', 3);
+      ocrWorker = await Tesseract.createWorker(['fra', 'eng'], 1, {
+        logger: m => { if (ocrLogger) ocrLogger(m); }
+      });
+    }
+    ocrLogger = m => {
+      if (m.status === 'loading language traineddata') setProg('Chargement des langues...', 12);
+      else if (m.status === 'initializing api')        setProg('Initialisation...', 28);
+      else if (m.status === 'recognizing text') {
+        const p = Math.round(m.progress * 100);
+        setProg('Reconnaissance du texte...', 28 + Math.round(p * 0.72));
+      }
+    };
+    setProg('Lancement de la reconnaissance...', 8);
+    const { data } = await ocrWorker.recognize(imgData);
+    ocrLogger = null;
+    const raw = (data.text || '').trim();
+    const rawEl = document.getElementById('rawOCR');
+    rawEl.textContent = raw || '(aucun texte détecté)';
+    rawEl.style.display = 'block';
+    setProg('Analyse terminée ✓', 100, 'done');
+    const parsed = parseContact(raw);
+    fillForm(parsed);
+    showEl('formCard');
+    toast('Texte extrait avec succès !', 'ok');
+    setTimeout(() => { document.getElementById('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 350);
+    setTimeout(() => { document.getElementById('prog').style.display = 'none'; }, 2200);
+  } catch (err) {
+    ocrLogger = null;
+    setProg('Erreur lors de l\'analyse', 0, 'err');
+    toast('Erreur OCR — réessayez ou saisissez manuellement', 'ko');
+    showEl('formCard');
+  } finally {
+    busy = false;
+    btn.disabled = false;
+    btn.textContent = '🔍 Analyser le texte';
+  }
+}
+
+function setProg(txt, pct, cls) {
+  document.getElementById('pTxt').textContent  = txt;
+  document.getElementById('pPct').textContent  = pct + '%';
+  const f = document.getElementById('pFill');
+  f.style.width = pct + '%';
+  f.className   = 'pf' + (cls ? ' ' + cls : '');
+}
+
+function parseContact(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 1);
+  const c = { pr:'', nm:'', so:'', fn:'', tel:'', em:'', si:'', ad:'' };
+  const used = new Set();
+  const rEmail = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(rEmail);
+    if (m && !c.em) { c.em = m[0].toLowerCase(); used.add(i); }
+  }
+  const rPhone = [
+    /(?:\+33|0033)[\s.\-]?[1-9](?:[\s.\-]?\d{2}){4}/,
+    /0[1-9](?:[\s.\-]?\d{2}){4}/,
+    /\+\d{1,3}[\s.\-]?\d{1,4}[\s.\-]?\d{1,4}[\s.\-]?\d{2,9}/,
+  ];
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
+    for (const r of rPhone) {
+      const m = lines[i].match(r);
+      if (m && !c.tel) { c.tel = m[0].replace(/\s+/g, ' ').trim(); used.add(i); break; }
+    }
+  }
+  const rUrl = /(?:https?:\/\/|www\.)[a-zA-Z0-9\-]+\.[a-zA-Z]{2,}(?:\/[^\s]*)?/i;
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
+    const m = lines[i].match(rUrl);
+    if (m && !m[0].includes('@') && !c.si) { c.si = m[0]; used.add(i); }
+  }
+  const titleKW = [
+    'directeur','directrice','manager','responsable','chef de','ingénieur','ingenieur',
+    'président','présidente','pdg','ceo','cto','cfo','dg','daf','vp ',
+    'commercial','commerciale','consultant','consultante','expert','experte',
+    'architecte','développeur','developpeur','designer','graphiste',
+    'comptable','juriste','avocat','avocate','associé','associée',
+    'partenaire','fondateur','fondatrice','co-fondateur','gérant','gérante',
+    'chargé','chargée','coordinateur','coordinatrice','analyste',
+    'technicien','technicienne','stagiaire','assistant','assistante',
+    'directeur général','directrice générale','vice-président',
+    'account','business','development','sales','marketing',
+  ];
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
+    const ll = lines[i].toLowerCase();
+    if (titleKW.some(k => ll.includes(k)) && !c.fn) { c.fn = lines[i]; used.add(i); }
+  }
+  const compKW = [
+    'sarl','sas','sa ','sasu','eurl','snc','sci','eirl','llc','ltd','gmbh',
+    'inc.','corp','group','groupe','solutions','technologies','consulting',
+    'services','cabinet','agence','atelier','studio','bureau',' & ',' and ','associates',
+  ];
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
+    const ll = lines[i].toLowerCase();
+    if (compKW.some(k => ll.includes(k)) && !c.so) { c.so = lines[i]; used.add(i); }
+  }
+  const streetKW = ['rue ','avenue ','bld ','boulevard ','allée ','impasse ','route ','chemin ','place ','square ','lieu-dit','cedex'];
+  const rPostal = /\b\d{5}\b/;
+  const addrLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i) || addrLines.length >= 2) continue;
+    const ll = lines[i].toLowerCase();
+    if (streetKW.some(k => ll.includes(k)) || rPostal.test(lines[i])) { addrLines.push(lines[i]); used.add(i); }
+  }
+  if (addrLines.length) c.ad = addrLines.join(', ');
+  const remaining = lines.filter((_, i) => !used.has(i));
+  for (const line of remaining) {
+    if (line.length < 3 || line.length > 55) continue;
+    if (/^\d/.test(line)) continue;
+    if (/[@\/\\]/.test(line)) continue;
+    const words = line.split(/\s+/).filter(w => w.length > 0);
+    if (words.length < 2 || words.length > 5) continue;
+    const capW = words.filter(w => /^[A-ZÁÀÂÄÉÈÊËÍÎÏÓÔÙÛÜÇ]/.test(w));
+    if (capW.length < Math.ceil(words.length / 2)) continue;
+    if (!c.pr && !c.nm) { splitName(words, c); break; }
+  }
+  if (!c.so && c.em) {
+    const domain = c.em.split('@')[1] || '';
+    const freeDomains = ['gmail.com','yahoo.fr','yahoo.com','hotmail.com','hotmail.fr','outlook.com','live.com','free.fr','wanadoo.fr','orange.fr','laposte.net','sfr.fr','bbox.fr'];
+    if (domain && !freeDomains.includes(domain)) c.so = capitalize(domain.split('.')[0]);
+  }
+  return c;
+}
+
+function splitName(words, c) {
+  const allCaps = words.filter(w => /^[A-Z]{2,}$/.test(w));
+  if (allCaps.length === 1) {
+    const idx = words.indexOf(allCaps[0]);
+    if (idx === 0) { c.nm = allCaps[0]; c.pr = words.slice(1).map(capitalize).join(' '); }
+    else { c.pr = words.slice(0, idx).map(capitalize).join(' '); c.nm = words.slice(idx).join(' '); }
+  } else if (words.length === 2) {
+    c.pr = capitalize(words[0]); c.nm = words[1];
+  } else {
+    c.pr = capitalize(words[0]); c.nm = words.slice(1).join(' ');
+  }
+}
+
+function capitalize(s) {
+  if (!s) return '';
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+const FIELDS = [
+  { id:'f-pr', ab:'ab-pr', key:'pr' },
+  { id:'f-nm', ab:'ab-nm', key:'nm' },
+  { id:'f-so', ab:'ab-so', key:'so' },
+  { id:'f-fn', ab:'ab-fn', key:'fn' },
+  { id:'f-tel',ab:'ab-tel',key:'tel'},
+  { id:'f-em', ab:'ab-em', key:'em' },
+  { id:'f-si', ab:'ab-si', key:'si' },
+  { id:'f-ad', ab:'ab-ad', key:'ad' },
+];
+
+function fillForm(c) {
+  FIELDS.forEach(({ id, ab, key }) => {
+    const el   = document.getElementById(id);
+    const abEl = document.getElementById(ab);
+    if (c[key]) { el.value = c[key]; el.classList.add('ok'); abEl.style.display = 'inline'; }
+    else        { el.value = '';     el.classList.remove('ok'); abEl.style.display = 'none'; }
+  });
+  document.getElementById('f-no').value = '';
+}
+
+function clearForm() {
+  FIELDS.forEach(({ id, ab }) => {
+    const el = document.getElementById(id);
+    el.value = ''; el.classList.remove('ok');
+    document.getElementById(ab).style.display = 'none';
+  });
+  document.getElementById('f-no').value = '';
+}
+
+function formData() {
+  return {
+    pr:  document.getElementById('f-pr').value.trim(),
+    nm:  document.getElementById('f-nm').value.trim(),
+    so:  document.getElementById('f-so').value.trim(),
+    fn:  document.getElementById('f-fn').value.trim(),
+    tel: document.getElementById('f-tel').value.trim(),
+    em:  document.getElementById('f-em').value.trim(),
+    si:  document.getElementById('f-si').value.trim(),
+    ad:  document.getElementById('f-ad').value.trim(),
+    no:  document.getElementById('f-no').value.trim(),
+  };
+}
+
+function saveContact() {
+  const d = formData();
+  if (!d.pr && !d.nm && !d.em && !d.tel) { toast('Remplissez au moins un champ', 'ko'); return; }
+  const isDup = contacts.some(c =>
+    (d.em  && c.em  && c.em.toLowerCase()  === d.em.toLowerCase()) ||
+    (d.tel && c.tel && normPhone(c.tel)     === normPhone(d.tel))
+  );
+  if (isDup && !confirm('Un contact similaire existe déjà.\nAjouter quand même ?')) return;
+  const entry = { id: Date.now().toString(), date: new Date().toISOString(), ...d };
+  contacts.unshift(entry);
+  if (contacts.length > 200) contacts.length = 200;
+  saveContacts();
+  updateStats();
+  toast((d.pr || d.nm || 'Contact') + ' sauvegardé !', 'ok');
+  setTimeout(() => {
+    clearScan(); clearForm();
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+    document.querySelectorAll('.pg').forEach(p => p.classList.remove('on'));
+    document.querySelector('[data-tab="contacts"]').classList.add('on');
+    document.getElementById('pg-contacts').classList.add('on');
+    renderContacts(); updateStats();
+  }, 900);
+}
+
+function normPhone(p) { return p.replace(/[\s.\-+()]/g, ''); }
+
+function loadContacts() {
+  try { contacts = JSON.parse(localStorage.getItem('sc_v1') || '[]'); }
+  catch (_) { contacts = []; }
+}
+function saveContacts() { localStorage.setItem('sc_v1', JSON.stringify(contacts)); }
+
+function deleteContact(id) {
+  if (!confirm('Supprimer ce contact ?')) return;
+  contacts = contacts.filter(c => c.id !== id);
+  saveContacts(); updateStats(); renderContacts();
+  toast('Contact supprimé', 'ok');
+}
+
+function renderContacts() {
+  const list = document.getElementById('clist');
+  const recent = contacts.slice(0, 20);
+  if (!recent.length) {
+    list.innerHTML = '<div class="empty"><div class="ei">📋</div><div class="et">Aucun contact</div><div class="eh">Scannez votre première carte de visite</div></div>';
+    return;
+  }
+  list.innerHTML = recent.map(c => {
+    const name = [c.pr, c.nm].filter(Boolean).join(' ') || 'Sans nom';
+    const d    = new Date(c.date);
+    const dt   = d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' });
+    const hr   = d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
+    const dets = [];
+    if (c.tel) dets.push('📞 ' + esc(c.tel));
+    if (c.em)  dets.push('✉️ ' + esc(c.em));
+    return `<div class="ci2"><div class="ci2-m"><div class="cname">${esc(name)}</div>${c.so?`<div class="cco">${esc(c.so)}</div>`:''  }${c.fn?`<div class="cfn">${esc(c.fn)}</div>`:''  }${dets.map(x=>`<div class="cdet">${x}</div>`).join('')}</div><div style="display:flex;flex-direction:column;align-items:flex-end"><div class="cdate">${dt}<br>${hr}</div><button class="cdel" onclick="deleteContact('${c.id}')">🗑️</button></div></div>`;
+  }).join('');
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function updateStats() {
+  const now  = new Date();
+  const tday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const wday = new Date(tday); wday.setDate(wday.getDate() - (wday.getDay() || 7) + 1);
+  document.getElementById('stTotal').textContent = contacts.length;
+  document.getElementById('stToday').textContent = contacts.filter(c => new Date(c.date) >= tday).length;
+  document.getElementById('stWeek').textContent  = contacts.filter(c => new Date(c.date) >= wday).length;
+}
+
+function exportCSV() {
+  if (!contacts.length) { toast('Aucun contact à exporter', 'ko'); return; }
+  const hdrs = ['Date','Prénom','Nom','Société','Fonction','Téléphone','Email','Site','Adresse','Notes'];
+  const rows = contacts.map(c => {
+    const date = new Date(c.date).toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit', year:'numeric' });
+    return [date, c.pr,c.nm,c.so,c.fn,c.tel,c.em,c.si,c.ad,c.no]
+      .map(v => '"' + String(v||'').replace(/"/g,'""') + '"').join(';');
+  });
+  const csv = '﻿' + hdrs.join(';') + '\n' + rows.join('\n');
+  const ds  = new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}).replace(/\//g,'-');
+  dlBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}), `contacts-${ds}.csv`);
+  toast(contacts.length + ' contacts exportés !', 'ok');
+}
+
+function exportJSON() {
+  if (!contacts.length) { toast('Aucun contact', 'ko'); return; }
+  const ds = new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}).replace(/\//g,'-');
+  dlBlob(new Blob([JSON.stringify(contacts,null,2)],{type:'application/json'}), `contacts-backup-${ds}.json`);
+  toast('Sauvegarde téléchargée', 'ok');
+}
+
+function importJSONData(txt) {
+  try {
+    const arr = JSON.parse(txt);
+    if (!Array.isArray(arr)) throw new Error();
+    const seen = new Set(contacts.map(c => c.id));
+    let added = 0;
+    arr.forEach(c => { if (!seen.has(c.id)) { contacts.push(c); seen.add(c.id); added++; } });
+    contacts.sort((a,b) => new Date(b.date) - new Date(a.date));
+    if (contacts.length > 200) contacts.length = 200;
+    saveContacts(); updateStats();
+    toast(added + ' contacts importés !', 'ok');
+  } catch (_) { toast('Fichier JSON invalide', 'ko'); }
+}
+
+function clearAll() {
+  if (!contacts.length) { toast('Aucun contact', 'ko'); return; }
+  if (!confirm('Supprimer ' + contacts.length + ' contact(s) ?\nCette action est irréversible.')) return;
+  contacts = []; saveContacts(); updateStats(); renderContacts();
+  toast('Contacts supprimés', 'ok');
+}
+
+function dlBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a   = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+let toastTid;
+function toast(msg, cls) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'show' + (cls ? ' '+cls : '');
+  clearTimeout(toastTid);
+  toastTid = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function initInstallBanner() {
+  const isIOS      = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const standalone = window.navigator.standalone;
+  const hidden     = localStorage.getItem('ib_hidden');
+  if (isIOS && !standalone && !hidden) document.getElementById('ib').style.display = 'flex';
+  document.getElementById('ibClose').addEventListener('click', () => {
+    document.getElementById('ib').style.display = 'none';
+    localStorage.setItem('ib_hidden', '1');
+  });
+}
+
+function showEl(id) { document.getElementById(id).style.display = 'block'; }
+<\/script>
+</body>
+</html>
